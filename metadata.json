@@ -1,0 +1,6 @@
+{
+  "name": "SonicWave",
+  "description": "Dark-mode desktop-first music streaming PWA with live search, Google Drive audio streaming, listening analytics, and cross-device library sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
