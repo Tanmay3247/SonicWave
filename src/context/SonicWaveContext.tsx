@@ -354,7 +354,11 @@ export function SonicWaveProvider({ children }: { children: React.ReactNode }) {
 
   const signInGoogle = useCallback(async () => {
     try {
-      const { user: signedUser, accessToken } = await signInWithGoogleAndDrive();
+      const { user: signedUser, accessToken, redirected } = await signInWithGoogleAndDrive();
+      if (redirected || !signedUser) {
+        showToast('Redirecting to Google Sign-In...');
+        return;
+      }
       setUser(signedUser);
       setHasDriveToken(Boolean(accessToken));
       showToast(`Signed in as ${signedUser.displayName || signedUser.email}`);

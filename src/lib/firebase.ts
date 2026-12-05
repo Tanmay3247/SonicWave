@@ -1,9 +1,11 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   User,
 } from 'firebase/auth';
@@ -24,10 +26,28 @@ const provider = new GoogleAuthProvider();
 for (const scope of DRIVE_SCOPES) {
   provider.addScope(scope);
 }
+provider.setCustomParameters({ prompt: 'select_account' });
 
 // Strictly in-memory OAuth access token cache (never persisted to localStorage/sessionStorage)
 let cachedDriveAccessToken: string | null = null;
 let isSigningIn = false;
+
+const redirectResultPromise = getRedirectResult(auth)
+  .then((result) => {
+    if (!result) return null;
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (credential?.accessToken) {
+      cachedDriveAccessToken = credential.accessToken;
+    }
+    return {
+      user: result.user,
+      accessToken: cachedDriveAccessToken,
+    };
+  })
+  .catch((err) => {
+    console.warn('Redirect sign-in notice:', err);
+    return null;
+  });
 
 export enum OperationType {
   CREATE = 'create',
@@ -95,7 +115,14 @@ void testConnection();
 export function subscribeAuth(
   onUserChange: (user: User | null, driveToken: string | null) => void,
 ) {
-  return onAuthStateChanged(auth, (user) => {
+  let active = true;
+
+  void redirectResultPromise.then((res) => {
+    if (!active || !res?.user) return;
+    onUserChange(res.user, res.accessToken);
+  });
+
+  const unsub = onAuthStateChanged(auth, (user) => {
     if (!user) {
       cachedDriveAccessToken = null;
       onUserChange(null, null);
@@ -107,11 +134,17 @@ export function subscribeAuth(
       onUserChange(user, cachedDriveAccessToken);
     }
   });
+
+  return () => {
+    active = false;
+    unsub();
+  };
 }
 
 export async function signInWithGoogleAndDrive(): Promise<{
-  user: User;
+  user: User | null;
   accessToken: string | null;
+  redirected?: boolean;
 }> {
   isSigningIn = true;
   try {
@@ -122,6 +155,27 @@ export async function signInWithGoogleAndDrive(): Promise<{
       user: result.user,
       accessToken: cachedDriveAccessToken,
     };
+  } catch (error: unknown) {
+    const code = (error as { code?: string })?.code;
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
+      if (!isInIframe) {
+        await signInWithRedirect(auth, provider);
+        return { user: null, accessToken: null, redirected: true };
+      }
+      throw new Error(
+        'Sign-in popup was blocked by your browser. Please allow popups for this site and try again.',
+      );
+    }
+    if (code === 'auth/unauthorized-domain') {
+      throw new Error(
+        `Domain "${window.location.hostname}" is not authorized in Firebase Auth. Add it in Firebase Console > Authentication > Settings > Authorized domains.`,
+      );
+    }
+    throw error;
   } finally {
     isSigningIn = false;
   }
