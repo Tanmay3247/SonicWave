@@ -53,25 +53,39 @@ export async function listGoogleDriveAudioFiles(): Promise<Track[]> {
   const query = encodeURIComponent(
     "trashed = false and (mimeType contains 'audio/' or name contains '.mp3' or name contains '.m4a' or name contains '.flac' or name contains '.wav' or name contains '.ogg')",
   );
-  const fields = encodeURIComponent('files(id,name,mimeType,size,modifiedTime)');
-  const url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=${fields}&pageSize=100&orderBy=modifiedTime desc`;
+  const fields = encodeURIComponent('nextPageToken, files(id,name,mimeType,size,modifiedTime)');
 
-  const response = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
+  const allFiles: DriveApiFile[] = [];
+  let pageToken: string | undefined = undefined;
 
-  if (response.status === 401 || response.status === 403) {
-    throw new Error('AUTH_REQUIRED');
-  }
+  do {
+    let url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=${fields}&pageSize=1000&orderBy=modifiedTime desc`;
+    if (pageToken) {
+      url += `&pageToken=${encodeURIComponent(pageToken)}`;
+    }
 
-  if (!response.ok) {
-    throw new Error(`Google Drive returned status ${response.status}`);
-  }
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
 
-  const data = (await response.json()) as { files?: DriveApiFile[] };
-  const files = (data.files || []).filter(isSupportedDriveAudioFile);
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('AUTH_REQUIRED');
+    }
+
+    if (!response.ok) {
+      throw new Error(`Google Drive returned status ${response.status}`);
+    }
+
+    const data = (await response.json()) as { files?: DriveApiFile[]; nextPageToken?: string };
+    if (data.files) {
+      allFiles.push(...data.files);
+    }
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+
+  const files = allFiles.filter(isSupportedDriveAudioFile);
 
   return files.map((file) => {
     const parsed = parseTrackMetadataFromFilename(file.name);

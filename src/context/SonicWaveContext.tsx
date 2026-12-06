@@ -230,13 +230,13 @@ export function SonicWaveProvider({ children }: { children: React.ReactNode }) {
 
   // Audio Player State
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [queue, setQueue] = useState<Track[]>(() => CATALOG_TRACKS.slice(0, 6));
+  const [queue, setQueue] = useState<Track[]>([]);
   const [queueIndex, setQueueIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(CATALOG_TRACKS[0]?.durationSec ?? 42);
+  const [duration, setDuration] = useState(30);
   const [volume, setVolumeState] = useState(0.82);
   const [isMuted, setIsMuted] = useState(false);
   const [shuffle, setShuffle] = useState(false);
